@@ -9,7 +9,7 @@
 </p>
 
 > [!WARNING]
-> Проект находится в стадии бета-тестирования: возможны ошибки и нестабильная работа отдельных функций.
+> Проект находится в стадии бета-тестирования: возможны ошибки и нестабильная работа отдельных функций. Если вы нашли проблему вы можете указать ее в [Issues](https://github.com/SodaArmoCode/AnixHB/issues)
 
 <p align="center">
   <a href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0/anime-player.nro"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-anime--player.nro%20v1.0-2ea043?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Скачать anime-player.nro v1.0"></a>
