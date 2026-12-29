@@ -15,7 +15,7 @@
   <a href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0/anime-player.nro"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-anime--player.nro%20v1.0-2ea043?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Скачать anime-player.nro v1.0"></a>
 </p>
 
-<p align="center">AnixHB — Аниме плеер для Nintendo Switch</h1>
+<h1 align="center">AnixHB — Аниме плеер для Nintendo Switch</h1>
 
 AnixHB (техническое имя `anime-player`) — homebrew-приложение для Nintendo Switch
 (Atmosphère + Homebrew Menu). Оно даёт доступ к каталогу аниме через
