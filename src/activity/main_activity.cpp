@@ -41,7 +41,7 @@ brls::View *MainActivity::createContentView() {
     root->addView(subtitle);
 
     auto *credits = new brls::Label();
-    credits->setText("Автор: Sodacode • Версия 1.0");
+    credits->setText("Автор: Sodacode • Версия 1.0.1");
     credits->setFontSize(20);
     credits->setTextColor(nvgRGB(120, 120, 120));
     credits->setMarginBottom(44);

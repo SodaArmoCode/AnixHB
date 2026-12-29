@@ -12,7 +12,7 @@
 > Проект находится в стадии бета-тестирования: возможны ошибки и нестабильная работа отдельных функций. Если вы нашли проблему вы можете указать ее в [Issues](https://github.com/SodaArmoCode/AnixHB/issues)
 
 <p align="center">
-  <a href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0/anime-player.nro"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-anime--player.nro%20v1.0-2ea043?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Скачать anime-player.nro v1.0"></a>
+  <a href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0.1/anime-player.nro"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-anime--player.nro%20v1.0.1-2ea043?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Скачать anime-player.nro v1.0.1"></a>
 </p>
 
 <h1 align="center">AnixHB — Аниме плеер для Nintendo Switch</h1>
@@ -23,7 +23,7 @@ Anixart-совместимый API, поиск, карточку тайтла, �
 через встроенный плеер на **mpv + FFmpeg**.
 
 - Автор: Sodacode
-- Версия: 1.0
+- Версия: 1.0.1
 - Лицензия: GPL-3.0 (полный текст — в файле `LICENSE`)
 - Интерфейс: [borealis](https://github.com/natinusala/borealis) (изменённая
   локальная копия в `vendor/borealis`)
@@ -67,6 +67,7 @@ Anixart-совместимый API, поиск, карточку тайтла, �
 | B | Назад | Выход из плеера |
 | X | Обновить | Скорость (1×, 1.25×, 1.5×, 2×) |
 | Y | — | Закрепить OSD |
+| + | — | Выйти из плеера (с подтверждением) |
 | L / R | — | −60 / +60 с |
 | D-pad | Навигация | ◀▶ ±10 с, ▲▼ громкость ±5% |
 | Тач | Тап по карточке | — |

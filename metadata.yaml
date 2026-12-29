@@ -1,6 +1,6 @@
 name: AnixHB
 author: Sodacode
-version: 1.0
+version: 1.0.1
 description: Поиск и просмотр аниме на Nintendo Switch (mpv + FFmpeg + парсер аниме)
 categories:
   - Media

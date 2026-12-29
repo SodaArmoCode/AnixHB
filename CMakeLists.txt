@@ -15,12 +15,12 @@ include(${BOREALIS_LIBRARY}/cmake/commonOption.cmake)
 include(${BOREALIS_LIBRARY}/cmake/toolchain.cmake)
 
 project(anime_player
-    VERSION 1.0.0
+    VERSION 1.0.1
     LANGUAGES C CXX
 )
 
 set(PROJECT_AUTHOR "Sodacode")
-set(APP_VERSION_STRING "1.0")
+set(APP_VERSION_STRING "1.0.1")
 set(APP_FILE_NAME anime-player)
 set(PROJECT_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/icon.jpg)
 set(PROJECT_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/resources)

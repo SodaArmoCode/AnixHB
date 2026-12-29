@@ -484,7 +484,7 @@ void save_mal_cache(const std::vector<MalCacheEntry> &entries) {
     }
 }
 
-std::string aniskip_user_agent() { return "AnixHB/1.0 (Nintendo Switch)"; }
+std::string aniskip_user_agent() { return "AnixHB/1.0.1 (Nintendo Switch)"; }
 
 }  // namespace
 

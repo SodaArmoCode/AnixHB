@@ -45,7 +45,7 @@ brls::View *IntroActivity::createContentView() {
     root->addView(subtitle_);
 
     version_ = new brls::Label();
-    version_->setText("версия 1.0");
+    version_->setText("версия 1.0.1");
     version_->setFontSize(20);
     version_->setTextColor(nvgRGB(130, 130, 130));
     version_->setMarginTop(6);

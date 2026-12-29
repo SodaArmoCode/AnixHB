@@ -7,7 +7,7 @@ AnixHB (техническое имя `anime-player`) — homebrew-прилож�
 Anixart-совместимый API: каталог с фильтрами, поиск, карточка тайтла, профиль
 Anixart и просмотр серий через встроенный плеер на **mpv + FFmpeg**.
 
-Автор: Sodacode. Версия: 1.0. Лицензия: GPL-3.0.
+Автор: Sodacode. Версия: 1.0.1. Лицензия: GPL-3.0.
 Интерфейс построен на библиотеке **borealis** (изменённая локальная копия в
 `vendor/borealis`). Сборка — devkitPro/devkitA64 + CMake, прошивка `.nro`
 через `nacptool` и `elf2nro`.
