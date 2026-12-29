@@ -1,7 +1,8 @@
 #include "activity/anime_watch_activity.hpp"
 
-#include "anime/anime_resolver.hpp"
 #include "anime/anime_cards.hpp"
+#include "anime/anime_resolver.hpp"
+#include "anime/skip_times.hpp"
 #include "newpipe/exit_dialog.hpp"
 #include "newpipe/i18n.hpp"
 #include "newpipe/log.hpp"
@@ -10,11 +11,52 @@
 
 #include <borealis.hpp>
 
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstdio>
+#include <mutex>
+#include <thread>
 
 namespace anime {
 
+// Prefetch state shared with the joinable worker thread (libnx has no detach).
+struct SkipPrefetch {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool done = false;
+    bool ok = false;
+    int64_t mal_id = 0;
+    std::vector<anime::SkipSegment> segments;
+    std::atomic<bool> cancel{false};
+    std::thread worker;
+};
+
 namespace {
+
+constexpr int kSkipPrefetchTimeoutMs = 2500;
+
+std::string skip_seconds(double value) {
+    char buf[32];
+    if (std::fabs(value - std::round(value)) < 0.005) {
+        std::snprintf(buf, sizeof(buf), "%.0f", value);
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", value);
+    }
+    return buf;
+}
+
+std::string skip_ranges(const std::vector<anime::SkipSegment> &segments, const char *type) {
+    std::string out;
+    for (const auto &seg : segments) {
+        if (seg.type != type) continue;
+        if (!out.empty()) out += ",";
+        out += skip_seconds(seg.start) + "," + skip_seconds(seg.end);
+    }
+    return "[" + out + "]";
+}
 
 const brls::ButtonStyle kRowStyle = {
     .shadowType              = brls::ShadowType::GENERIC,
@@ -70,14 +112,140 @@ std::string first_letter_upper(const std::string &s) {
     return "?";
 }
 
+std::mutex g_return_mutex;
+bool g_has_return_state = false;
+WatchReturnState g_return_state;
+
 }  // namespace
+
+void save_watch_return_state(const WatchReturnState &state) {
+    std::lock_guard<std::mutex> lock(g_return_mutex);
+    g_return_state = state;
+    g_has_return_state = true;
+}
+
+bool take_watch_return_state(WatchReturnState *out) {
+    std::lock_guard<std::mutex> lock(g_return_mutex);
+    if (!g_has_return_state) return false;
+    if (out) *out = g_return_state;
+    g_has_return_state = false;
+    return true;
+}
+
+void set_watch_return_autoplay(int position) {
+    std::lock_guard<std::mutex> lock(g_return_mutex);
+    if (!g_has_return_state) return;
+    g_return_state.autoplay_position = position;
+}
 
 AnimeWatchActivity::AnimeWatchActivity(AnimeRelease release)
     : release_(std::move(release)), alive_(std::make_shared<bool>(true)) {}
 
+AnimeWatchActivity::AnimeWatchActivity(WatchReturnState state)
+    : release_(std::move(state.release)),
+      dub_types_(std::move(state.dub_types)),
+      sources_(std::move(state.sources)),
+      episodes_(std::move(state.episodes)),
+      dub_sel_(state.dub_sel),
+      source_sel_(state.source_sel),
+      step_(static_cast<Step>(state.step)),
+      alive_(std::make_shared<bool>(true)),
+      restored_(true),
+      autoplay_position_(state.autoplay_position) {}
+
 AnimeWatchActivity::~AnimeWatchActivity() {
     if (alive_) *alive_ = false;
+    cancel_prefetch();
+    if (prefetch_) {
+        if (prefetch_->worker.joinable()) prefetch_->worker.join();
+        prefetch_.reset();
+    }
     animator_.clear();
+}
+
+void AnimeWatchActivity::cancel_prefetch() {
+    if (prefetch_) prefetch_->cancel.store(true);
+}
+
+std::shared_ptr<SkipPrefetch> AnimeWatchActivity::start_skip_prefetch(const AnimeEpisode &ep) {
+    auto pf = std::make_shared<SkipPrefetch>();
+    const auto &settings = newpipe::SettingsStore::instance().settings();
+    const std::string op_mode = settings.skip_op_mode;
+    const std::string ed_mode = settings.skip_ed_mode;
+    const std::string title = release_title(release_);
+    const std::string original = release_.title_original;
+    const std::string year = release_.year;
+    const int64_t release_id = release_.id;
+    const int episode = ep.position;
+    const int duration = release_.duration > 0 ? (int)(release_.duration * 60) : 0;
+
+    if (episode <= 0 || title.empty() || (op_mode == "off" && ed_mode == "off")) {
+        newpipe::logf("skip: prefetch skipped ep=%d title_empty=%d both_off=%d", episode,
+                      title.empty() ? 1 : 0, (op_mode == "off" && ed_mode == "off") ? 1 : 0);
+        pf->done = true;
+        return pf;
+    }
+
+    newpipe::logf(
+        "skip: prefetch start title=%s orig=%s year=%s release_id=%lld ep=%d len=%d op=%s ed=%s",
+        title.c_str(), original.c_str(), year.c_str(), (long long)release_id, episode, duration,
+        op_mode.c_str(), ed_mode.c_str());
+
+    try {
+        pf->worker = std::thread([pf, title, original, year, release_id, episode, duration,
+                                  op_mode, ed_mode]() {
+            int64_t mal_id = 0;
+            std::vector<anime::SkipSegment> filtered;
+            try {
+                std::vector<std::string> candidates;
+                candidates.push_back(original);
+                candidates.push_back("");
+                candidates.push_back(title);
+                mal_id = anime::resolve_mal_id(candidates, year, &pf->cancel, release_id);
+                if (!pf->cancel.load() && mal_id > 0) {
+                    auto segments =
+                        anime::fetch_skip_times(mal_id, episode, duration, &pf->cancel);
+                    for (auto &s : segments) {
+                        const std::string &mode = s.type == "op" ? op_mode : ed_mode;
+                        if (mode == "off") continue;
+                        filtered.push_back(s);
+                    }
+                }
+            } catch (...) {
+                newpipe::log_line("skip: prefetch worker exception");
+                mal_id = 0;
+                filtered.clear();
+            }
+            const bool canceled = pf->cancel.load();
+            if (!canceled) {
+                if (mal_id <= 0) {
+                    newpipe::logf("skip: prefetch no mal_id ep=%d", episode);
+                } else if (filtered.empty()) {
+                    newpipe::logf("skip: prefetch empty mal_id=%lld ep=%d", (long long)mal_id,
+                                  episode);
+                } else {
+                    newpipe::logf("skip: prefetch ready mal_id=%lld count=%zu op=%s ed=%s",
+                                  (long long)mal_id, filtered.size(),
+                                  skip_ranges(filtered, "op").c_str(),
+                                  skip_ranges(filtered, "ed").c_str());
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lock(pf->mutex);
+                if (!canceled && mal_id > 0 && !filtered.empty()) {
+                    pf->mal_id = mal_id;
+                    pf->segments = std::move(filtered);
+                    pf->ok = true;
+                }
+                pf->done = true;
+            }
+            pf->cv.notify_all();
+        });
+    } catch (...) {
+        newpipe::log_line("skip: prefetch cannot start worker thread");
+        pf->done = true;
+    }
+    return pf;
 }
 
 brls::View *AnimeWatchActivity::createContentView() {
@@ -137,7 +305,29 @@ void AnimeWatchActivity::onContentAvailable() {
 
     newpipe::register_exit_dialog(this);
 
-    newpipe::logf("anime_watch_activity: content available release=%lld", (long long)release_.id);
+    newpipe::logf("anime_watch_activity: content available release=%lld restored=%d",
+                  (long long)release_.id, restored_ ? 1 : 0);
+    if (restored_) {
+        restored_ = false;
+        loading_ = false;
+        rebuild_content(true);
+        const int autoplay = autoplay_position_;
+        autoplay_position_ = 0;
+        if (autoplay > 0) {
+            for (const auto &ep : episodes_) {
+                if (ep.position != autoplay || ep.url.empty()) continue;
+                newpipe::logf("anime_watch: restored autoplay ep=%d", autoplay);
+                auto alive = alive_;
+                AnimeEpisode copy = ep;
+                brls::delay(200, [this, alive, copy]() {
+                    if (!alive || !*alive) return;
+                    play_episode(copy);
+                });
+                break;
+            }
+        }
+        return;
+    }
     load_dub_types();
 }
 
@@ -442,6 +632,14 @@ void AnimeWatchActivity::play_episode(const AnimeEpisode &ep) {
     if (status_label_) status_label_->setText("Разрешение ссылки...");
     newpipe::logf("anime_watch: play episode %d url=%s", ep.position, ep.url.c_str());
 
+    // Drop a prefetch from an earlier tap. A new one starts only after the
+    // resolve, when the host (Kodik) gave no timecodes of its own.
+    if (prefetch_) {
+        prefetch_->cancel.store(true);
+        if (prefetch_->worker.joinable()) prefetch_->worker.join();
+        prefetch_.reset();
+    }
+
     auto alive = alive_;
     AnimeEpisode copy = ep;
     int64_t release_id = release_.id;
@@ -463,12 +661,19 @@ void AnimeWatchActivity::play_episode(const AnimeEpisode &ep) {
                 brls::Application::notify("Не удалось получить ссылку на видео");
                 return;
             }
-            open_player(*stream, copy);
+            // Kodik timecodes win: no AniList/AniSkip requests in that case.
+            std::shared_ptr<SkipPrefetch> prefetch;
+            if (stream->skip_segments.empty()) {
+                prefetch = start_skip_prefetch(copy);
+                prefetch_ = prefetch;
+            }
+            open_player(*stream, copy, prefetch);
         });
     });
 }
 
-void AnimeWatchActivity::open_player(const AnimeStream &stream, const AnimeEpisode &ep) {
+void AnimeWatchActivity::open_player(const AnimeStream &stream, const AnimeEpisode &ep,
+                                     const std::shared_ptr<SkipPrefetch> &prefetch) {
     newpipe::PlaybackRequest request;
     request.title = stream.title;
     request.channel = release_title(release_);
@@ -482,7 +687,11 @@ void AnimeWatchActivity::open_player(const AnimeStream &stream, const AnimeEpiso
 
     // Data for opening/ending skip (resolved and fetched in the player in the background).
     request.skip_title = release_title(release_);
+    request.skip_original_title = release_.title_original;
+    // AnimeRelease has no English title field; the lookup tries original -> Russian.
+    request.skip_english_title = "";
     request.skip_year = release_.year;
+    request.skip_release_id = release_.id;
     request.skip_episode = ep.position;
     // release_.duration is minutes per episode from the API; 0 means unknown.
     request.skip_duration_seconds = release_.duration > 0 ? release_.duration * 60 : 0;
@@ -490,10 +699,75 @@ void AnimeWatchActivity::open_player(const AnimeStream &stream, const AnimeEpiso
     request.skip_op_mode = settings.skip_op_mode;
     request.skip_ed_mode = settings.skip_ed_mode;
 
-    newpipe::logf("anime_watch: queue playback url=%s headers=%s skip_title=%s year=%s ep=%d dur=%d op=%s ed=%s",
+    // Kodik timecodes have priority: use them at once, without any AniList or
+    // AniSkip requests. Otherwise fall back to the prefetched AniList -> AniSkip
+    // chain (or the player's own background fetch).
+    if (!stream.skip_segments.empty()) {
+        std::vector<anime::SkipSegment> filtered;
+        for (const auto &seg : stream.skip_segments) {
+            const std::string &mode = seg.type == "op" ? request.skip_op_mode : request.skip_ed_mode;
+            if (mode == "off") continue;
+            filtered.push_back(seg);
+        }
+        request.skip_segments = std::move(filtered);
+        request.skip_prefetched = true;
+        request.skip_from_kodik = true;
+        newpipe::logf("skip: kodik segments used count=%zu op=%s ed=%s",
+                      request.skip_segments.size(),
+                      skip_ranges(request.skip_segments, "op").c_str(),
+                      skip_ranges(request.skip_segments, "ed").c_str());
+    } else {
+        newpipe::log_line("skip: kodik empty, fallback to anilist/aniskip");
+        // Wait for the prefetch, but not longer than the timeout. On timeout the
+        // player falls back to its own background fetch.
+        if (prefetch) {
+            const auto deadline = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(kSkipPrefetchTimeoutMs);
+            std::unique_lock<std::mutex> lock(prefetch->mutex);
+            const bool ready = prefetch->cv.wait_until(lock, deadline,
+                                                       [&prefetch]() { return prefetch->done; });
+            if (!ready) {
+                lock.unlock();
+                prefetch->cancel.store(true);
+                newpipe::logf("skip: prefetch timeout waited_ms=%d", kSkipPrefetchTimeoutMs);
+            } else if (prefetch->ok && !prefetch->segments.empty()) {
+                request.skip_segments = prefetch->segments;
+                request.skip_prefetched = true;
+                newpipe::logf("skip: prefetch applied mal_id=%lld count=%zu",
+                              (long long)prefetch->mal_id, request.skip_segments.size());
+            } else {
+                newpipe::log_line("skip: prefetch not available, background fetch will run");
+            }
+        }
+    }
+
+    // Next episode in the current list (0 = none). The player offers it at the ending
+    // when no episode content follows the ending.
+    int next_pos = 0;
+    for (size_t i = 0; i + 1 < episodes_.size(); i++) {
+        if (episodes_[i].position != ep.position) continue;
+        if (!episodes_[i + 1].url.empty()) next_pos = episodes_[i + 1].position;
+        break;
+    }
+    request.next_episode_position = next_pos;
+
+    // Save the screen state so the app returns to the episode list after the player.
+    WatchReturnState state;
+    state.release = release_;
+    state.dub_types = dub_types_;
+    state.sources = sources_;
+    state.episodes = episodes_;
+    state.dub_sel = dub_sel_;
+    state.source_sel = source_sel_;
+    state.step = (int)Step::Episode;
+    state.autoplay_position = 0;
+    save_watch_return_state(state);
+
+    newpipe::logf("anime_watch: queue playback url=%s headers=%s skip_title=%s orig=%s year=%s ep=%d dur=%d next=%d op=%s ed=%s",
                   request.url.c_str(), request.http_header_fields.c_str(),
-                  request.skip_title.c_str(), request.skip_year.c_str(), request.skip_episode,
-                  request.skip_duration_seconds, request.skip_op_mode.c_str(),
+                  request.skip_title.c_str(), request.skip_original_title.c_str(),
+                  request.skip_year.c_str(), request.skip_episode, request.skip_duration_seconds,
+                  request.next_episode_position, request.skip_op_mode.c_str(),
                   request.skip_ed_mode.c_str());
 
     newpipe::queue_playback(request);

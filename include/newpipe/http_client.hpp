@@ -41,6 +41,16 @@ public:
         const std::vector<HttpHeader>& headers = {}) = 0;
 };
 
+// Details of the last request made by HttpsHttpClient (for diagnostics).
+struct HttpLastInfo {
+    int curl_code = 0;          // CURLcode (or -1 when networking is not available)
+    std::string curl_error;     // human-readable curl error, empty when curl_code == 0
+    long http_status = 0;       // HTTP response code (0 when no response)
+    long retry_after = -1;      // seconds from the Retry-After header, -1 when absent
+    size_t received = 0;        // bytes in the response body
+    bool ok = false;            // true when the call returned a body
+};
+
 class HttpsHttpClient final : public HttpClient {
 public:
     // A request in flight gives up soon (within about a second) once *flag becomes true.
@@ -55,8 +65,11 @@ public:
         const std::string& body,
         const std::vector<HttpHeader>& headers = {}) override;
 
+    const HttpLastInfo& last_info() const { return last_info_; }
+
 private:
     const std::atomic<bool>* abort_flag_ = nullptr;
+    HttpLastInfo last_info_;
 };
 
 }  // namespace newpipe

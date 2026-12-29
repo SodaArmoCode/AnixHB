@@ -30,4 +30,10 @@ void queue_playback(const PlaybackRequest &request);
 // Take the queued playback request (returns nullopt if none).
 std::optional<PlaybackRequest> take_pending_playback();
 
+// The player asks to start the next episode from its own UI.
+void queue_next_episode(int position);
+
+// Take the requested next episode position (0 if none).
+int take_next_episode_position();
+
 }  // namespace newpipe

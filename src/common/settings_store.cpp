@@ -50,6 +50,22 @@ bool SettingsStore::load(std::string *error_message) {
     settings_.skip_ed_mode = find_str("\"skip_ed_mode\"");
     if (!valid_mode(settings_.skip_ed_mode)) settings_.skip_ed_mode = "manual";
 
+    settings_.mal_lookup_source = find_str("\"mal_lookup_source\"");
+    if (settings_.mal_lookup_source != "anilist" && settings_.mal_lookup_source != "jikan") {
+        settings_.mal_lookup_source = "anilist";
+    }
+
+    settings_.mal_lookup_base_url = find_str("\"mal_lookup_base_url\"");
+    if (settings_.mal_lookup_base_url.rfind("https://", 0) != 0 &&
+        settings_.mal_lookup_base_url.rfind("http://", 0) != 0) {
+        settings_.mal_lookup_base_url.clear();
+    }
+    // Old builds wrote a default URL that is no longer used; drop it so the
+    // field stays empty unless the user sets a Jikan-compatible URL by hand.
+    if (settings_.mal_lookup_base_url.find("tenrai.org") != std::string::npos) {
+        settings_.mal_lookup_base_url.clear();
+    }
+
     return true;
 }
 
@@ -64,7 +80,9 @@ bool SettingsStore::save(std::string *error_message) {
     file << "  \"language\": \"" << settings_.language << "\",\n";
     file << "  \"startup_tab\": \"" << settings_.startup_tab << "\",\n";
     file << "  \"skip_op_mode\": \"" << settings_.skip_op_mode << "\",\n";
-    file << "  \"skip_ed_mode\": \"" << settings_.skip_ed_mode << "\"\n";
+    file << "  \"skip_ed_mode\": \"" << settings_.skip_ed_mode << "\",\n";
+    file << "  \"mal_lookup_source\": \"" << settings_.mal_lookup_source << "\",\n";
+    file << "  \"mal_lookup_base_url\": \"" << settings_.mal_lookup_base_url << "\"\n";
     file << "}\n";
     return true;
 }

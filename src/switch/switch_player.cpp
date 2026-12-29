@@ -30,6 +30,7 @@
 
 #include "newpipe/log.hpp"
 #include "newpipe/osd_font.hpp"
+#include "newpipe/playback_helper.hpp"
 
 namespace newpipe {
 namespace {
@@ -40,6 +41,26 @@ constexpr double kShortSeekSeconds = 10.0;
 constexpr double kLongSeekSeconds = 60.0;
 constexpr float kPi = 3.14159265358979323846f;
 constexpr int kSpinnerSteps = 36;
+
+std::string skip_seconds_text(double value) {
+    char buf[32];
+    if (std::fabs(value - std::round(value)) < 0.005) {
+        std::snprintf(buf, sizeof(buf), "%.0f", value);
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", value);
+    }
+    return buf;
+}
+
+std::string skip_ranges_text(const std::vector<anime::SkipSegment> &segments, const char *type) {
+    std::string out;
+    for (const auto &seg : segments) {
+        if (seg.type != type) continue;
+        if (!out.empty()) out += ",";
+        out += skip_seconds_text(seg.start) + "," + skip_seconds_text(seg.end);
+    }
+    return "[" + out + "]";
+}
 
 std::string format_time(double seconds) {
     if (!std::isfinite(seconds) || seconds < 0.0) return "--:--";
@@ -175,7 +196,10 @@ struct Player {
     // Opening/ending skip (AniSkip).
     std::shared_ptr<SkipState> skip_state;
     std::string skip_title;
+    std::string skip_original_title;
+    std::string skip_english_title;
     std::string skip_year;
+    int64_t skip_release_id = 0;
     int skip_episode = 0;
     int skip_duration_seconds = 0;
     std::string skip_op_mode = "manual";
@@ -187,7 +211,16 @@ struct Player {
     std::vector<anime::SkipSegment> skip_segments;
     std::vector<bool> skip_done;
     int skip_hint_index = -1;
+    bool skip_hint_next = false;  // manual hint proposes the next episode
     int skip_logged_index = -1;
+    int next_episode_position = 0;  // 0 = no next episode
+    bool confirm_exit = false;      // "+ exit" confirmation dialog
+    // Time tolerance for segment borders: pos=start counts as inside,
+    // pos=end counts as finished.
+    static constexpr double kSkipBoundaryTolerance = 0.05;
+    // A part of the episode after the ending shorter than this is a preview
+    // stub and does not count as "the episode continues after the ending".
+    static constexpr double kMinAfterEdSeconds = 30.0;
 
     void reveal_osd(int ms = 4000) {
         osd_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -215,7 +248,8 @@ struct Player {
     }
 
     // Ask for segments in a background thread. Never blocks the UI or first frame.
-    void start_skip_fetch(int length_seconds) {
+    // `mpv_length_seconds` is the duration reported by mpv (0 when unknown).
+    void start_skip_fetch(int mpv_length_seconds) {
         if (skip_fetch_started) return;
         skip_fetch_started = true;
         if (skip_episode <= 0 || skip_title.empty()) {
@@ -227,28 +261,52 @@ struct Player {
             newpipe::log_line("skip: disabled both modes off");
             return;
         }
+        newpipe::log_line("skip: kodik empty, fallback to anilist/aniskip");
         auto state = skip_state;
         if (!state) return;
         const std::string title = skip_title;
+        const std::string original = skip_original_title;
+        const std::string english = skip_english_title;
         const std::string year = skip_year;
+        const int64_t release_id = skip_release_id;
         const int episode = skip_episode;
-        int length = skip_duration_seconds > 0 ? skip_duration_seconds : length_seconds;
-        if (length < 0) length = 0;
+        // Prefer the API duration; use the mpv duration when the API value is 0.
+        int primary_len = skip_duration_seconds > 0 ? skip_duration_seconds : mpv_length_seconds;
+        if (primary_len < 0) primary_len = 0;
+        // If the API duration differs from mpv, retry once with the mpv duration
+        // when the first AniSkip request returns nothing.
+        int retry_len = 0;
+        if (mpv_length_seconds > 0 && mpv_length_seconds != primary_len) {
+            retry_len = mpv_length_seconds;
+        }
         const std::string op_mode = skip_op_mode;
         const std::string ed_mode = skip_ed_mode;
-        newpipe::logf("skip: fetch start title=%s year=%s ep=%d len=%d op=%s ed=%s", title.c_str(),
-                      year.c_str(), episode, length, op_mode.c_str(), ed_mode.c_str());
+        newpipe::logf("skip: fetch start title=%s orig=%s eng=%s year=%s ep=%d len=%d retry_len=%d op=%s ed=%s",
+                      title.c_str(), original.c_str(), english.c_str(), year.c_str(), episode,
+                      primary_len, retry_len, op_mode.c_str(), ed_mode.c_str());
         try {
-            state->worker = std::thread([state, title, year, episode, length, op_mode,
-                                         ed_mode]() {
-                const int64_t mal_id = anime::resolve_mal_id(title, year, &state->cancel);
+            state->worker = std::thread([state, title, original, english, year, release_id,
+                                         episode, primary_len, retry_len, op_mode, ed_mode]() {
+                // Candidates for the MAL lookup; Russian is ignored for AniList.
+                std::vector<std::string> candidates;
+                candidates.push_back(original);
+                candidates.push_back(english);
+                candidates.push_back(title);
+                const int64_t mal_id =
+                    anime::resolve_mal_id(candidates, year, &state->cancel, release_id);
                 if (state->cancel.load()) return;
                 if (mal_id <= 0) {
-                    newpipe::logf("skip: no mal_id title=%s year=%s ep=%d", title.c_str(),
-                                  year.c_str(), episode);
+                    newpipe::logf("skip: no mal_id title=%s orig=%s year=%s ep=%d", title.c_str(),
+                                  original.c_str(), year.c_str(), episode);
                     return;
                 }
-                auto segments = anime::fetch_skip_times(mal_id, episode, length, &state->cancel);
+                auto segments =
+                    anime::fetch_skip_times(mal_id, episode, primary_len, &state->cancel);
+                if (segments.empty() && retry_len > 0 && !state->cancel.load()) {
+                    newpipe::logf("skip: retry aniskip mal_id=%lld ep=%d len=%d first_len=%d",
+                                  (long long)mal_id, episode, retry_len, primary_len);
+                    segments = anime::fetch_skip_times(mal_id, episode, retry_len, &state->cancel);
+                }
                 if (state->cancel.load()) return;
                 std::vector<anime::SkipSegment> filtered;
                 for (auto &s : segments) {
@@ -279,14 +337,37 @@ struct Player {
         newpipe::logf("skip: seek end=%.2f pos=%.2f", end, position);
     }
 
+    // True when enough episode runs after the ending segment (post-credits part).
+    bool ed_has_content_after(const anime::SkipSegment &seg) const {
+        if (!(duration > 1.0) || !std::isfinite(duration)) return true;
+        return duration - seg.end >= kMinAfterEdSeconds;
+    }
+
+    void start_next_episode() {
+        newpipe::logf("player: next episode requested pos=%d", next_episode_position);
+        newpipe::queue_next_episode(next_episode_position);
+        running = false;
+    }
+
     // Physical A: skip the current manual-mode segment, or pause when outside one.
     bool try_skip_manual() {
         if (!mpv || failed || !file_loaded) return false;
         if (skip_hint_index < 0 || skip_hint_index >= (int)skip_segments.size()) return false;
         const anime::SkipSegment seg = skip_segments[skip_hint_index];
-        if (position < seg.start || position >= seg.end) return false;
+        if (position < seg.start - kSkipBoundaryTolerance ||
+            position > seg.end + kSkipBoundaryTolerance)
+            return false;
         if (skip_mode_for(seg.type) != "manual") return false;
+        if (skip_hint_next && seg.type == "ed" && next_episode_position > 0) {
+            if (skip_hint_index < (int)skip_done.size()) skip_done[skip_hint_index] = true;
+            newpipe::logf("skip: segment skip_done type=ed mode=manual reason=next_episode");
+            skip_hint_index = -1;
+            skip_hint_next = false;
+            start_next_episode();
+            return true;
+        }
         if (skip_hint_index < (int)skip_done.size()) skip_done[skip_hint_index] = true;
+        newpipe::logf("skip: segment skip_done type=%s mode=manual", seg.type.c_str());
         skip_hint_index = -1;
         newpipe::logf("skip: manual skip type=%s start=%.2f end=%.2f pos=%.2f", seg.type.c_str(),
                       seg.start, seg.end, position);
@@ -306,15 +387,22 @@ struct Player {
                 start_skip_fetch(0);
             }
         }
+        bool just_loaded = false;
         if (!skip_loaded_seen) {
             std::lock_guard<std::mutex> lock(skip_state->mutex);
             if (!skip_state->loaded) return;
             skip_segments = skip_state->segments;
             skip_loaded_seen = true;
+            just_loaded = true;
             skip_done.assign(skip_segments.size(), false);
+            for (const auto &seg : skip_segments) {
+                newpipe::logf("skip: segment rearm type=%s reason=segments_loaded",
+                              seg.type.c_str());
+            }
             skip_hint_index = -1;
             skip_logged_index = -1;
-            newpipe::logf("skip: segments ready count=%zu", skip_segments.size());
+            newpipe::logf("skip: segments ready count=%zu pos=%.2f", skip_segments.size(),
+                          position);
         }
         if (skip_segments.empty()) return;
         if (!first_frame || failed || finished || !file_loaded) {
@@ -324,9 +412,43 @@ struct Player {
         int active = -1;
         for (int i = 0; i < (int)skip_segments.size(); i++) {
             const auto &seg = skip_segments[i];
-            // After a manual jump back before the segment the one-skip flag is reset.
-            if (i < (int)skip_done.size() && position < seg.start - 1.0) skip_done[i] = false;
-            if (active < 0 && position >= seg.start && position < seg.end) active = i;
+            const std::string mode = skip_mode_for(seg.type);
+            // Symmetric tolerance: pos=start counts as inside, pos=end+0.05 too.
+            const bool in_segment = position >= seg.start - kSkipBoundaryTolerance &&
+                                    position <= seg.end + kSkipBoundaryTolerance;
+            // Manual prompts are offered again after the user rewinds behind the
+            // segment. Auto skips once per playback and is not re-armed by rewinds.
+            if (mode == "manual" && position < seg.start - kSkipBoundaryTolerance &&
+                i < (int)skip_done.size() && skip_done[i]) {
+                skip_done[i] = false;
+                newpipe::logf("skip: segment rearm type=%s reason=user_rewind", seg.type.c_str());
+            }
+            if (active < 0 && in_segment) active = i;
+        }
+        if (just_loaded) {
+            // Segments came late (for example at ~4 s); act on the current
+            // position at once: auto seeks, manual shows the hint below.
+            int auto_seek = 0;
+            int manual_prompt = 0;
+            if (active >= 0 && !is_seeking() && !show_loading()) {
+                const std::string mode = skip_mode_for(skip_segments[active].type);
+                if (mode == "auto") {
+                    auto_seek = 1;
+                } else if (mode == "manual") {
+                    manual_prompt = 1;
+                }
+            }
+            newpipe::logf(
+                "skip: late segments count=%zu pos=%.2f auto_seek=%d manual_prompt=%d",
+                skip_segments.size(), position, auto_seek, manual_prompt);
+            if (active >= 0) {
+                const auto &seg = skip_segments[active];
+                newpipe::logf(
+                    "skip: late segments, pos inside segment type=%s start=%.2f end=%.2f "
+                    "pos=%.2f mode=%s",
+                    seg.type.c_str(), seg.start, seg.end, position,
+                    skip_mode_for(seg.type).c_str());
+            }
         }
         if (active != skip_logged_index) {
             skip_logged_index = active;
@@ -335,23 +457,45 @@ struct Player {
                 newpipe::logf("skip: entered segment type=%s start=%.2f end=%.2f pos=%.2f mode=%s",
                               seg.type.c_str(), seg.start, seg.end, position,
                               skip_mode_for(seg.type).c_str());
+                if (seg.type == "ed") {
+                    const double tail = (duration > 1.0 && std::isfinite(duration))
+                                            ? duration - seg.end : -1.0;
+                    newpipe::logf("skip: ed tail_seconds=%.2f next_episode=%d after_ed=%d",
+                                  tail, next_episode_position,
+                                  ed_has_content_after(seg) ? 1 : 0);
+                }
             }
         }
         int hint = -1;
+        bool hint_next = false;
         if (active >= 0 && !is_seeking() && !show_loading()) {
             const auto &seg = skip_segments[active];
             const std::string mode = skip_mode_for(seg.type);
             const bool done = active < (int)skip_done.size() && skip_done[active];
             if (mode == "auto" && !done) {
+                // Mark the segment before the seek command so the next frame
+                // cannot issue a second seek to the same segment.
                 if (active < (int)skip_done.size()) skip_done[active] = true;
+                newpipe::logf("skip: segment skip_done type=%s mode=auto", seg.type.c_str());
                 newpipe::logf("skip: auto skip type=%s start=%.2f end=%.2f pos=%.2f",
                               seg.type.c_str(), seg.start, seg.end, position);
                 skip_seek(seg.end, seg.type);
             } else if (mode == "manual" && !done) {
                 hint = active;
+                // Ending with no real content after it and a next episode
+                // available: offer the next episode instead of skipping.
+                if (seg.type == "ed" && next_episode_position > 0 &&
+                    !ed_has_content_after(seg)) {
+                    hint_next = true;
+                }
             }
         }
+        if (hint_next != skip_hint_next) {
+            newpipe::logf("skip: manual hint next_episode=%d pos=%.2f", hint_next ? 1 : 0,
+                          position);
+        }
         skip_hint_index = hint;
+        skip_hint_next = hint_next;
     }
 
     // Values come from observed mpv properties (drain_mpv_events), so this loop never blocks
@@ -454,7 +598,9 @@ struct Player {
         skip_segments.clear();
         skip_done.clear();
         skip_hint_index = -1;
+        skip_hint_next = false;
         skip_logged_index = -1;
+        confirm_exit = false;
         skip_loaded_seen = false;
         cache_time_valid = false;
         cache_time = 0.0;
@@ -748,12 +894,12 @@ void drain_mpv_events(Player &p) {
             p.status = "Буферизация...";
             // Start the AniSkip request in the background as soon as the file is open.
             if (!p.skip_fetch_started && p.skip_state) {
-                int len = p.skip_duration_seconds;
-                if (len <= 0 && p.duration > 1.0 && std::isfinite(p.duration)) {
-                    len = (int)std::llround(p.duration);
+                int mpv_len = 0;
+                if (p.duration > 1.0 && std::isfinite(p.duration)) {
+                    mpv_len = (int)std::llround(p.duration);
                 }
-                if (len > 0) {
-                    p.start_skip_fetch(len);
+                if (p.skip_duration_seconds > 0 || mpv_len > 0) {
+                    p.start_skip_fetch(mpv_len);
                 } else {
                     p.skip_start_waiting = true;
                     p.skip_start_deadline =
@@ -942,7 +1088,9 @@ void render_osd(Player &p, int w, int h) {
     // Manual skip hint: shown while the play position is inside an op/ed segment.
     if (p.skip_hint_index >= 0 && p.skip_hint_index < (int)p.skip_segments.size()) {
         const auto &seg = p.skip_segments[p.skip_hint_index];
-        const std::string hint = std::string("A — пропустить ") + Player::skip_word(seg.type);
+        const std::string hint = p.skip_hint_next
+                                     ? std::string("A — следующая серия")
+                                     : std::string("A — пропустить ") + Player::skip_word(seg.type);
         const int hint_px = std::max(18, h * 36 / 1000);
         const int hint_w = p.font.measure(hint, hint_px);
         p.font.fill((w - hint_w) / 2 - 24, h * 4 / 100 - 10, hint_w + 48, hint_px + 34, w, h, 0.0f,
@@ -989,10 +1137,29 @@ void render_osd(Player &p, int w, int h) {
     p.font.draw(elapsed, margin, bar_y + bar_h + 8, time_px, w, h, 1.0f, 1.0f, 1.0f);
     const int total_w = p.font.measure(total, time_px);
     p.font.draw(total, w - margin - total_w, bar_y + bar_h + 8, time_px, w, h, 1.0f, 1.0f, 1.0f);
-    const std::string hints = "A: пауза  B: выход  X: скорость  D-pad: -10/+10 c, громкость";
+    const std::string hints = "A: пауза  B: выход  X: скорость  +: выход  D-pad: -10/+10 c, громкость";
     const std::string fitted = fit_text(p.font, hints, time_px, w - margin * 2);
     const int hints_w = p.font.measure(fitted, time_px);
     p.font.draw(fitted, (w - hints_w) / 2, bar_y + bar_h + 8, time_px, w, h, 0.7f, 0.7f, 0.7f);
+}
+
+void render_exit_confirm(Player &p, int w, int h) {
+    if (!p.font_ready) return;
+    p.font.fill(0, 0, w, h, w, h, 0.0f, 0.0f, 0.0f, 0.72f);
+    const int box_w = w * 48 / 100;
+    const int box_h = h * 26 / 100;
+    const int x = (w - box_w) / 2;
+    const int y = (h - box_h) / 2;
+    p.font.fill(x, y, box_w, box_h, w, h, 0.12f, 0.12f, 0.12f, 0.98f);
+    const int title_px = std::max(20, h * 42 / 1000);
+    const int hint_px = std::max(16, h * 30 / 1000);
+    const std::string title = "Выйти из просмотра?";
+    const int tw = p.font.measure(title, title_px);
+    p.font.draw(title, (w - tw) / 2, y + box_h * 26 / 100, title_px, w, h, 1.0f, 1.0f, 1.0f);
+    const std::string hints = "A — выйти    B — отмена";
+    const int hw = p.font.measure(hints, hint_px);
+    p.font.draw(hints, (w - hw) / 2, y + box_h * 58 / 100, hint_px, w, h, 0.78f, 0.78f,
+                0.78f);
 }
 
 void render_frame(Player &p) {
@@ -1029,11 +1196,26 @@ void render_frame(Player &p) {
         render_osd(p, w, h);
     }
 
+    if (p.confirm_exit) render_exit_confirm(p, w, h);
+
     SDL_GL_SwapWindow(p.window);
 }
 
 void handle_controller_button(Player &p, Uint8 button, bool &force_redraw) {
     force_redraw = true;
+    if (p.confirm_exit) {
+        // Confirmation dialog: physical A (SDL B) exits, physical B (SDL A) or "+" cancels.
+        if (button == SDL_CONTROLLER_BUTTON_B) {
+            newpipe::log_line("player: exit confirmed");
+            p.confirm_exit = false;
+            p.running = false;
+        } else if (button == SDL_CONTROLLER_BUTTON_A ||
+                   button == SDL_CONTROLLER_BUTTON_START) {
+            newpipe::log_line("player: exit cancelled");
+            p.confirm_exit = false;
+        }
+        return;
+    }
     if (p.failed) {
         // SDL names Switch buttons by position: SDL B is the physical A, SDL A the physical B.
         if (button == SDL_CONTROLLER_BUTTON_B) {
@@ -1055,8 +1237,12 @@ void handle_controller_button(Player &p, Uint8 button, bool &force_redraw) {
         p.cycle_speed();
         break;
     case SDL_CONTROLLER_BUTTON_Y:
-    case SDL_CONTROLLER_BUTTON_START:
         p.osd_pinned = !p.osd_pinned;
+        p.reveal_osd();
+        break;
+    case SDL_CONTROLLER_BUTTON_START:
+        newpipe::log_line("player: exit dialog opened");
+        p.confirm_exit = true;
         p.reveal_osd();
         break;
     case SDL_CONTROLLER_BUTTON_DPAD_UP:
@@ -1085,8 +1271,19 @@ void handle_controller_button(Player &p, Uint8 button, bool &force_redraw) {
 void handle_joystick_button(Player &p, Uint8 button, bool &force_redraw) {
     force_redraw = true;
     newpipe::logf("player: joystick button=%u", static_cast<unsigned int>(button));
-    // Switch HID bit order on the SDL joystick: 0 A, 1 B, 2 X, 3 Y, 6 L, 7 R, 12 left, 13 up,
-    // 14 right, 15 down, 9 ZR, 10 ZL.
+    // Switch HID bit order on the SDL joystick: 0 A, 1 B, 2 X, 3 Y, 6 L, 7 R, 8 ZL, 9 ZR,
+    // 10 Plus, 11 Minus, 12 left, 13 up, 14 right, 15 down.
+    if (p.confirm_exit) {
+        if (button == 0) {
+            newpipe::log_line("player: exit confirmed");
+            p.confirm_exit = false;
+            p.running = false;
+        } else if (button == 1 || button == 9 || button == 10) {
+            newpipe::log_line("player: exit cancelled");
+            p.confirm_exit = false;
+        }
+        return;
+    }
     if (p.failed) {
         if (button == 0) {
             p.retry();
@@ -1107,6 +1304,11 @@ void handle_joystick_button(Player &p, Uint8 button, bool &force_redraw) {
         break;
     case 3:  // Y
         p.osd_pinned = !p.osd_pinned;
+        p.reveal_osd();
+        break;
+    case 10:  // Plus
+        newpipe::log_line("player: exit dialog opened");
+        p.confirm_exit = true;
         p.reveal_osd();
         break;
     case 13:
@@ -1157,15 +1359,33 @@ bool run_switch_player(const PlaybackRequest &request, std::string &error) {
 
     p.skip_state = std::make_shared<SkipState>();
     p.skip_title = request.skip_title;
+    p.skip_original_title = request.skip_original_title;
+    p.skip_english_title = request.skip_english_title;
     p.skip_year = request.skip_year;
+    p.skip_release_id = request.skip_release_id;
     p.skip_episode = request.skip_episode;
     p.skip_duration_seconds = request.skip_duration_seconds;
+    p.next_episode_position = request.next_episode_position;
     auto valid_mode = [](const std::string &mode) {
         return mode == "off" || mode == "manual" || mode == "auto";
     };
     p.skip_op_mode = valid_mode(request.skip_op_mode) ? request.skip_op_mode : "manual";
     p.skip_ed_mode = valid_mode(request.skip_ed_mode) ? request.skip_ed_mode : "manual";
-    if (!request.skip_segments.empty()) {
+    if (request.skip_prefetched && !request.skip_segments.empty()) {
+        p.skip_state->segments = request.skip_segments;
+        p.skip_state->loaded = true;
+        p.skip_fetch_started = true;
+        if (request.skip_from_kodik) {
+            newpipe::logf("skip: kodik segments used count=%zu op=%s ed=%s",
+                          request.skip_segments.size(),
+                          skip_ranges_text(request.skip_segments, "op").c_str(),
+                          skip_ranges_text(request.skip_segments, "ed").c_str());
+        } else {
+            newpipe::logf("skip: prefetched count=%zu op=%s ed=%s", request.skip_segments.size(),
+                          skip_ranges_text(request.skip_segments, "op").c_str(),
+                          skip_ranges_text(request.skip_segments, "ed").c_str());
+        }
+    } else if (!request.skip_segments.empty()) {
         p.skip_state->segments = request.skip_segments;
         p.skip_state->loaded = true;
         p.skip_fetch_started = true;

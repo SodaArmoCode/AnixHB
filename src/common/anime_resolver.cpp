@@ -1,9 +1,11 @@
 #include "anime/anime_resolver.hpp"
 
+#include "anime/skip_times.hpp"
 #include "newpipe/http_client.hpp"
 #include "newpipe/log.hpp"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -594,6 +596,153 @@ static VideoLinks anilibria_get_direct_links(const std::string &link) {
 static const char *kKodikDomain = "kodikplayer.com";
 static const char *kKodikEndpoint = "/ftor";
 
+// Parse "0:30" / "1:02:03" / "90" into seconds.
+static bool kodik_parse_timecode(const std::string &raw, double *out) {
+    const std::string s = trim(raw);
+    if (s.empty()) return false;
+    double total = 0.0;
+    int parts = 0;
+    size_t start = 0;
+    while (start <= s.size()) {
+        size_t colon = s.find(':', start);
+        std::string part = s.substr(start, colon == std::string::npos ? std::string::npos : colon - start);
+        part = trim(part);
+        if (part.empty()) return false;
+        char *endp = nullptr;
+        const double v = std::strtod(part.c_str(), &endp);
+        if (endp == part.c_str() || *endp != '\0' || v < 0.0 || !std::isfinite(v)) return false;
+        total = total * 60.0 + v;
+        parts++;
+        if (colon == std::string::npos) break;
+        start = colon + 1;
+    }
+    if (parts == 0) return false;
+    *out = total;
+    return true;
+}
+
+// First valid pair is "op", the second is "ed" (Kodik order).
+static void kodik_add_skip_pair(std::vector<anime::SkipSegment> *out, double start, double end) {
+    if (!out || end <= start) return;
+    if (out->empty()) {
+        out->push_back({start, end, "op"});
+    } else if (out->size() == 1) {
+        out->push_back({start, end, "ed"});
+    }
+}
+
+// Parse Kodik's parseSkipButton argument: "0:30-1:50,22:55-24:05".
+static std::vector<anime::SkipSegment> kodik_parse_skip_string(const std::string &list) {
+    std::vector<anime::SkipSegment> out;
+    size_t pos = 0;
+    while (pos <= list.size()) {
+        size_t comma = list.find(',', pos);
+        std::string chunk = list.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        size_t dash = chunk.find('-');
+        if (dash != std::string::npos) {
+            double start = 0.0, end = 0.0;
+            if (kodik_parse_timecode(chunk.substr(0, dash), &start) &&
+                kodik_parse_timecode(chunk.substr(dash + 1), &end)) {
+                kodik_add_skip_pair(&out, start, end);
+            }
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return out;
+}
+
+// Extract Kodik timecodes from the player page or endpoint response.
+// Supports both playerSettings.skipButton = parseSkipButton("...", ...)
+// and a JSON array such as [[0,90],[1350,1440]].
+static std::vector<anime::SkipSegment> kodik_extract_skip(const std::string &text) {
+    std::vector<anime::SkipSegment> out;
+
+    size_t pos = text.find("parseSkipButton");
+    if (pos != std::string::npos) {
+        size_t open = text.find('(', pos);
+        if (open != std::string::npos) {
+            size_t p = open + 1;
+            while (p < text.size() && isspace((unsigned char)text[p])) p++;
+            if (p < text.size() && (text[p] == '"' || text[p] == '\'')) {
+                const char quote = text[p++];
+                size_t end = text.find(quote, p);
+                if (end != std::string::npos) {
+                    out = kodik_parse_skip_string(text.substr(p, end - p));
+                    if (!out.empty()) return out;
+                }
+            }
+        }
+    }
+
+    // Fallback: JSON array right after a skipButton-style key.
+    pos = text.find("skipButton");
+    if (pos == std::string::npos) return out;
+    size_t lb = text.find('[', pos);
+    if (lb == std::string::npos || lb - pos > 64) return out;
+    int depth = 0;
+    size_t rb = std::string::npos;
+    for (size_t i = lb; i < text.size(); i++) {
+        if (text[i] == '[') depth++;
+        else if (text[i] == ']') {
+            depth--;
+            if (depth == 0) { rb = i; break; }
+        }
+    }
+    if (rb == std::string::npos) return out;
+    JsonValue root;
+    if (!parse_json(text.substr(lb, rb - lb + 1), &root) || root.type != JsonValue::Type::Array) {
+        return out;
+    }
+    for (const auto &entry : root.array) {
+        if (entry.type != JsonValue::Type::Array || entry.array.size() < 2) continue;
+        double start = 0.0, end = 0.0;
+        auto read_val = [](const JsonValue &v, double *dst) {
+            if (v.type == JsonValue::Type::Number) {
+                *dst = v.number;
+                return true;
+            }
+            if (v.type == JsonValue::Type::String) return kodik_parse_timecode(v.str, dst);
+            return false;
+        };
+        if (read_val(entry.array[0], &start) && read_val(entry.array[1], &end)) {
+            kodik_add_skip_pair(&out, start, end);
+        }
+    }
+    return out;
+}
+
+static std::string kodik_skip_number(double value) {
+    char buf[32];
+    if (std::fabs(value - std::round(value)) < 0.005) {
+        std::snprintf(buf, sizeof(buf), "%.0f", value);
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", value);
+    }
+    return buf;
+}
+
+static std::string kodik_skip_ranges(const std::vector<anime::SkipSegment> &segments,
+                                     const char *type) {
+    std::string out;
+    for (const auto &seg : segments) {
+        if (seg.type != type) continue;
+        if (!out.empty()) out += ",";
+        out += kodik_skip_number(seg.start) + "," + kodik_skip_number(seg.end);
+    }
+    return "[" + out + "]";
+}
+
+static void kodik_log_skip(const std::vector<anime::SkipSegment> &segments) {
+    if (segments.empty()) {
+        newpipe::log_line("skip: kodik timecodes empty");
+        return;
+    }
+    newpipe::logf("skip: kodik timecodes found count=%zu op=%s ed=%s", segments.size(),
+                  kodik_skip_ranges(segments, "op").c_str(),
+                  kodik_skip_ranges(segments, "ed").c_str());
+}
+
 static std::string kodik_obfuscate_decode(const std::string &encoded) {
     std::string shifted;
     shifted.reserve(encoded.size());
@@ -609,7 +758,8 @@ static std::string kodik_obfuscate_decode(const std::string &encoded) {
     return base64_decode(shifted);
 }
 
-static VideoLinks kodik_get_direct_links(const std::string &link, std::string endpoint_path) {
+static VideoLinks kodik_get_direct_links(const std::string &link, std::string endpoint_path,
+                                         std::vector<anime::SkipSegment> *out_skip = nullptr) {
     VideoLinks empty;
 
     std::string endpoint_str;
@@ -632,6 +782,10 @@ static VideoLinks kodik_get_direct_links(const std::string &link, std::string en
     }
 
     const std::string &html = *page;
+
+    std::vector<anime::SkipSegment> skip_segments = kodik_extract_skip(html);
+    kodik_log_skip(skip_segments);
+    if (out_skip && !skip_segments.empty()) *out_skip = skip_segments;
 
     std::string hash, id_val, type_val;
 
@@ -700,6 +854,14 @@ static VideoLinks kodik_get_direct_links(const std::string &link, std::string en
         return empty;
     }
     printf("[KODIK] endpoint response, size=%zu\n", resp->size());
+
+    if (skip_segments.empty()) {
+        skip_segments = kodik_extract_skip(*resp);
+        if (!skip_segments.empty()) {
+            kodik_log_skip(skip_segments);
+            if (out_skip) *out_skip = skip_segments;
+        }
+    }
 
     JsonValue body;
     if (!parse_json(*resp, &body) || !jv_is_object(&body)) {
@@ -1106,12 +1268,15 @@ static std::string host_of_url(const std::string &url) {
 }
 
 // Returns the parser result for a given URL, or empty if unsupported.
-static VideoLinks resolve_links_for_url(const std::string &link) {
+// `out_skip` receives timecodes from hosts that provide them (Kodik).
+static VideoLinks resolve_links_for_url(const std::string &link,
+                                       std::vector<anime::SkipSegment> *out_skip = nullptr) {
     std::string host = host_of_url(link);
     if (host.compare(0, 4, "www.") == 0) host = host.substr(4);
 
     if (host_matches(host, "aniliberty.top")) return anilibria_get_direct_links(link);
-    if (host_matches(host, "kodikplayer.com")) return kodik_get_direct_links(link, std::string());
+    if (host_matches(host, "kodikplayer.com"))
+        return kodik_get_direct_links(link, std::string(), out_skip);
     if (host_matches(host, "ok.ru")) return ok_get_direct_links(link);
     if (host_matches(host, "rutube.ru")) return rutube_get_direct_links(link);
     if (host_matches(host, "sibnet.ru")) return sibnet_get_direct_links(link);
@@ -1178,7 +1343,8 @@ std::optional<AnimeStream> resolve_episode(const AnimeEpisode &episode) {
     }
 
     // Known third-party player page — run the site parser.
-    VideoLinks links = resolve_links_for_url(url);
+    std::vector<SkipSegment> skip_segments;
+    VideoLinks links = resolve_links_for_url(url, &skip_segments);
     if (!links.empty()) {
         auto best = pick_best_source(links);
         if (best.has_value()) {
@@ -1194,6 +1360,7 @@ std::optional<AnimeStream> resolve_episode(const AnimeEpisode &episode) {
             for (const auto &h : best->headers) {
                 stream.headers.push_back(h.name + ": " + h.value);
             }
+            stream.skip_segments = skip_segments;
             newpipe::logf("anime: resolved url=%s quality=%s headers=%zu",
                  stream.url.c_str(), stream.quality.c_str(), stream.headers.size());
             return stream;

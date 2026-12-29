@@ -8,6 +8,7 @@
 #include <exception>
 #include <string>
 
+#include "activity/anime_watch_activity.hpp"
 #include "activity/intro_activity.hpp"
 #include "activity/main_activity.hpp"
 #include "anime/anime_catalog_service.hpp"
@@ -90,8 +91,21 @@ bool run_borealis_ui() {
     newpipe::ImageLoader::instance().start();
     image_loader_started = true;
 
-    newpipe::log_line("main: push IntroActivity");
-    brls::Application::pushActivity(new anime::IntroActivity());
+    // After the player, return to the saved episode list; only a cold start
+    // shows the intro and the main screen.
+    anime::WatchReturnState return_state;
+    if (anime::take_watch_return_state(&return_state)) {
+        newpipe::logf("main: push AnimeWatchActivity restored step=%d dub=%d source=%d "
+                      "autoplay=%d episodes=%zu",
+                      return_state.step, return_state.dub_sel, return_state.source_sel,
+                      return_state.autoplay_position, return_state.episodes.size());
+        brls::Application::pushActivity(
+            new anime::AnimeWatchActivity(std::move(return_state)),
+            brls::TransitionAnimation::NONE);
+    } else {
+        newpipe::log_line("main: push IntroActivity");
+        brls::Application::pushActivity(new anime::IntroActivity());
+    }
 
     newpipe::log_line("main: enter mainLoop");
     try {
@@ -133,8 +147,23 @@ int main(int argc, char *argv[]) {
 
     try {
         std::string settings_error;
-        if (!newpipe::SettingsStore::instance().load(&settings_error) && !settings_error.empty()) {
-            newpipe::logf("main: settings load failed error=%s", settings_error.c_str());
+        if (!newpipe::SettingsStore::instance().load(&settings_error)) {
+            if (!settings_error.empty()) {
+                newpipe::logf("main: settings load failed error=%s", settings_error.c_str());
+            }
+            // First run: write the defaults so the file exists and can be edited.
+            std::string save_error;
+            if (newpipe::SettingsStore::instance().save(&save_error)) {
+                newpipe::log_line("main: settings file created with defaults");
+            } else {
+                newpipe::logf("main: settings save failed error=%s", save_error.c_str());
+            }
+        }
+        {
+            const auto &s = newpipe::SettingsStore::instance().settings();
+            newpipe::logf("main: settings skip_op_mode=%s skip_ed_mode=%s mal_lookup_source=%s mal_lookup_base_url=%s",
+                          s.skip_op_mode.c_str(), s.skip_ed_mode.c_str(),
+                          s.mal_lookup_source.c_str(), s.mal_lookup_base_url.c_str());
         }
         {
             anime::AnimeProfile saved_profile;
@@ -167,6 +196,13 @@ int main(int argc, char *argv[]) {
                     newpipe::log_line("main: player finished");
                 }
                 pending = newpipe::take_pending_playback();
+                if (!pending.has_value()) {
+                    const int next_pos = newpipe::take_next_episode_position();
+                    if (next_pos > 0) {
+                        newpipe::logf("main: next episode requested pos=%d", next_pos);
+                        anime::set_watch_return_autoplay(next_pos);
+                    }
+                }
             }
             continue;
 #else

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "anime/skip_times.hpp"
 #include "newpipe/http_client.hpp"
 #include "newpipe/models.hpp"
 
@@ -88,6 +89,9 @@ struct AnimeStream {
     std::string quality;       // "1080", "720", "480", "unknown"
     std::vector<std::string> headers;  // Referer, User-Agent, etc. for the CDN
     std::string title;         // episode title for the OSD
+    // Opening/ending timecodes returned by the video host (Kodik). Empty when
+    // the host has none; the player then falls back to AniList -> AniSkip.
+    std::vector<SkipSegment> skip_segments;
 };
 
 // Error codes mirroring anixart::Error in anixhblegacy.
