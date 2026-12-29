@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0.1/anime-player.nro"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-anime--player.nro%20v1.0.1-2ea043?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Скачать anime-player.nro v1.0.1"></a>
+  <a href="https://sodaarmocode.github.io/AnixHB/"><img src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-AnixHB-f27935?style=for-the-badge&logo=githubpages&logoColor=white" alt="Сайт AnixHB"></a>
 </p>
 
 <h1 align="center">AnixHB — Аниме плеер для Nintendo Switch</h1>

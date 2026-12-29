@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AnixHB — аниме-плеер для Nintendo Switch</title>
+  <meta name="description" content="AnixHB — бесплатное приложение для Nintendo Switch, в котором можно смотреть аниме: большой каталог с поиском, любимые озвучки и встроенный плеер. Автор — Sodacode.">
+  <meta name="theme-color" content="#08080a">
+  <meta name="color-scheme" content="dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="AnixHB — аниме-плеер для Nintendo Switch">
+  <meta property="og:description" content="Каталог аниме, любимые озвучки и встроенный плеер — в одном приложении для Nintendo Switch.">
+  <meta property="og:image" content="assets/screen-catalog.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      root.classList.add('js');
+      try {
+        var saved = localStorage.getItem('anixhb-ny-theme');
+        var month = new Date().getMonth();
+        var isWinter = month === 11 || month === 0 || month === 1;
+        var enabled = saved ? saved === 'on' : isWinter;
+        if (enabled) root.classList.add('theme-ny');
+      } catch (error) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Перейти к содержимому</a>
+
+  <header class="site-header" id="top">
+    <div class="container site-header__inner">
+      <a class="brand" href="#top" aria-label="AnixHB — в начало страницы">
+        <img class="brand__icon" src="assets/logo.png" alt="" width="52" height="31">
+        <span class="brand__name">AnixHB</span>
+        <span class="brand__ver" data-latest-version>v1.0.1</span>
+      </a>
+      <nav class="site-nav" aria-label="Разделы страницы">
+        <a href="#features">Возможности</a>
+        <a href="#screens">Экраны</a>
+        <a href="#player">Плеер</a>
+        <a href="#faq">База знаний</a>
+        <a href="#changelog">Обновления</a>
+      </nav>
+      <div class="site-header__actions">
+        <button class="ny-toggle" type="button" data-ny-toggle aria-pressed="false" title="Новогодняя тема">
+          <svg class="ny-toggle__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12h20M12 2v20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>
+          </svg>
+          <span class="ny-toggle__label">Новый год</span>
+          <span class="ny-toggle__switch" aria-hidden="true"><span class="ny-toggle__thumb"></span></span>
+        </button>
+        <a class="btn btn--primary btn--small" href="#install">Установить</a>
+      </div>
+    </div>
+    <div class="garland" aria-hidden="true">
+      <svg class="garland__wire" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 8 Q500 120 1000 8" fill="none" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <i style="left:6.25%;top:6.8px"></i>
+      <i style="left:12.5%;top:10.4px"></i>
+      <i style="left:18.75%;top:13.5px"></i>
+      <i style="left:25%;top:16px"></i>
+      <i style="left:31.25%;top:18px"></i>
+      <i style="left:37.5%;top:19.4px"></i>
+      <i style="left:43.75%;top:20.2px"></i>
+      <i style="left:50%;top:20.5px"></i>
+      <i style="left:56.25%;top:20.2px"></i>
+      <i style="left:62.5%;top:19.4px"></i>
+      <i style="left:68.75%;top:18px"></i>
+      <i style="left:75%;top:16px"></i>
+      <i style="left:81.25%;top:13.5px"></i>
+      <i style="left:87.5%;top:10.4px"></i>
+      <i style="left:93.75%;top:6.8px"></i>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span><span class="eyebrow__text">Приложение для Nintendo Switch<span class="eyebrow__ny"> · С Новым годом!</span></span></p>
+          <h1 id="hero-title">Каталог аниме.<br>Озвучки. Плеер.<br><span>На экране Switch.</span></h1>
+          <p class="hero__lead">AnixHB — бесплатное приложение для Nintendo Switch, в котором можно смотреть аниме. Каталог с поиском, любимые озвучки и встроенный плеер — всё открывается прямо на приставке и управляется геймпадом.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0.1/anime-player.nro" download rel="noopener" title="anime-player.nro · v1.0.1" data-latest-download>
+              <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4v11"/>
+                <path d="m7.5 10.5 4.5 4.5 4.5-4.5"/>
+                <path d="M5 20h14"/>
+              </svg>
+              Скачать
+            </a>
+            <a class="btn btn--ghost" href="#install">Как установить</a>
+          </div>
+          <ul class="hero__meta" aria-label="Коротко о приложении">
+            <li>Автор — Sodacode</li>
+            <li>версия <span data-latest-version="plain">1.0.1</span></li>
+            <li>бесплатно</li>
+          </ul>
+        </div>
+
+        <div class="shots-viewer" data-shots>
+          <div class="console">
+            <img class="console__frame" src="assets/switch.png" width="1000" height="1000" alt="" aria-hidden="true" decoding="async" fetchpriority="high">
+            <div class="shots" id="shots" role="tabpanel" aria-labelledby="tab-catalog">
+              <picture>
+                <source srcset="assets/screen-catalog.webp" type="image/webp">
+                <img class="shots__slide is-active" src="assets/screen-catalog.jpg" width="1280" height="720" alt="Экран «Каталог аниме»: четыре фильтра и сетка постеров по пять карточек в ряд">
+              </picture>
+              <picture>
+                <source srcset="assets/screen-detail.webp" type="image/webp">
+                <img class="shots__slide" src="assets/screen-detail.jpg" width="1280" height="720" alt="Страница тайтла «Клинок, рассекающий демонов»: постер, рейтинг, жанры, описание и связанные релизы" aria-hidden="true">
+              </picture>
+              <picture>
+                <source srcset="assets/screen-profile.webp" type="image/webp">
+                <img class="shots__slide" src="assets/screen-profile.jpg" width="1280" height="720" alt="Экран «Профиль Anixart»: пять списков и кнопка выхода из профиля" aria-hidden="true">
+              </picture>
+            </div>
+          </div>
+
+          <div class="shots-tabs" role="tablist" aria-label="Экран приложения">
+            <button class="shots__tab" type="button" role="tab" id="tab-catalog" aria-controls="shots" aria-selected="true" data-caption="Каталог: сортировка, статус, тип и год переключаются одной кнопкой, карточки — по пять в ряд.">Каталог</button>
+            <button class="shots__tab" type="button" role="tab" id="tab-detail" aria-controls="shots" aria-selected="false" tabindex="-1" data-caption="Тайтл: постер, рейтинг и голоса, жанры, описание и связанные релизы.">Страница тайтла</button>
+            <button class="shots__tab" type="button" role="tab" id="tab-profile" aria-controls="shots" aria-selected="false" tabindex="-1" data-caption="Профиль Anixart: вход, пять списков и отметки о просмотре.">Профиль</button>
+          </div>
+          <p class="shots__caption" data-caption-target>Каталог: сортировка, статус, тип и год переключаются одной кнопкой, карточки — по пять в ряд.</p>
+          <p class="shots__spec">1280×720 · портативный режим · скриншоты с консоли</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Возможности -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">Возможности</p>
+          <h2 id="features-title">Всё для вечернего просмотра — в одном приложении</h2>
+          <p class="section__lead">Ни браузера, ни лишних меню: от ленты каталога до серии на экране — несколько нажатий на геймпаде.</p>
+        </header>
+
+        <div class="bento">
+          <article class="card col-7" data-reveal style="--d:0ms">
+            <div class="card__body">
+              <h3>Каталог с фильтрами</h3>
+              <p>Сортировка, статус, тип и год — четыре переключателя. Нажатие меняет значение по кругу и сразу перезагружает каталог.</p>
+            </div>
+            <div class="filters" aria-hidden="true">
+              <span class="filters__pill">Сортировка: по популярности <b>↓</b></span>
+              <span class="filters__pill">Статус: любой</span>
+              <span class="filters__pill">Тип: любой</span>
+              <span class="filters__pill">Год: любой</span>
+            </div>
+          </article>
+
+          <article class="card col-5" data-reveal style="--d:70ms">
+            <div class="card__body">
+              <h3>Поиск по названию</h3>
+              <p>Запрос вводится системной клавиатурой Switch, результаты приходят той же сеткой карточек с догрузкой страниц.</p>
+            </div>
+            <div class="searchbox" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span class="searchbox__text">Клинок, рассекающий…</span>
+              <span class="searchbox__count">Найдено: 25</span>
+            </div>
+          </article>
+
+          <article class="card col-5" data-reveal style="--d:0ms">
+            <div class="card__body">
+              <h3>Страница тайтла</h3>
+              <p>Постер, оригинальное название, возрастной знак, студия, рейтинг и голоса, жанры и полное описание — на одном экране.</p>
+            </div>
+            <dl class="facts" aria-hidden="true">
+              <div><dt>Рейтинг</dt><dd>4.79 · 841 268 голосов</dd></div>
+              <div><dt>Эпизоды</dt><dd>26 эп. × 24 мин</dd></div>
+              <div><dt>Студия</dt><dd>Ufotable, 2019</dd></div>
+            </dl>
+          </article>
+
+          <article class="card col-7" data-reveal style="--d:70ms">
+            <div class="card__body">
+              <h3>Три шага до серии</h3>
+              <p>Озвучка, источник, серия. Кнопка B возвращает на шаг назад, закреплённые озвучки помечены звёздочкой, просмотренные серии — синим.</p>
+            </div>
+            <ol class="steps-mini" aria-hidden="true">
+              <li><span>Озвучка</span><em>AniLibria ★</em></li>
+              <li><span>Источник</span><em>1080p</em></li>
+              <li><span>Серия</span><em>26 из 26</em></li>
+            </ol>
+          </article>
+
+          <article class="card col-6" data-reveal style="--d:0ms">
+            <div class="card__body">
+              <h3>Профиль Anixart</h3>
+              <p>Вход по логину и паролю, пять списков и отметки о просмотре. Токен сессии хранится в session.txt на SD-карте, выход очищает его.</p>
+            </div>
+            <ul class="listpills" aria-hidden="true">
+              <li>Смотрю</li>
+              <li>В планах</li>
+              <li>Просмотрено</li>
+              <li>Отложено</li>
+              <li>Брошено</li>
+            </ul>
+          </article>
+
+          <article class="card col-6" data-reveal style="--d:70ms">
+            <div class="card__body">
+              <h3>Док и портатив</h3>
+              <p>Плеер сам выбирает размер окна: 1280×720 в портативном режиме и 1920×1080 в доке. Управление — через SDL или напрямую HID-битами джойконов.</p>
+            </div>
+            <div class="modes" aria-hidden="true">
+              <span><b>1280×720</b>портативный режим</span>
+              <span><b>1920×1080</b>док-режим</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Экраны -->
+    <section class="section" id="screens" aria-labelledby="screens-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">Экраны</p>
+          <h2 id="screens-title">Так это выглядит на консоли</h2>
+          <p class="section__lead">Тёмная тема, крупные элементы под геймпад и интерфейс на borealis. Все скриншоты сняты в портативном режиме.</p>
+        </header>
+
+        <div class="tour">
+          <article class="tour__row" data-reveal>
+            <figure class="tour__figure">
+              <picture>
+                <source srcset="assets/screen-catalog.webp" type="image/webp">
+                <img src="assets/screen-catalog.jpg" width="1280" height="720" loading="lazy" alt="Экран «Каталог аниме»: строки фильтров «Сортировка», «Статус», «Тип», «Год» и сетка постеров аниме">
+              </picture>
+            </figure>
+            <div class="tour__copy">
+              <p class="tour__label">Каталог</p>
+              <h3>Лента, которую приятно листать</h3>
+              <ul class="bullets">
+                <li>Четыре фильтра — сортировка, статус, тип и год — переключаются одной кнопкой и сбрасывают выдачу на первую страницу.</li>
+                <li>Сетка по пять карточек: постеры качаются в фоне и кэшируются в памяти, до 120 изображений.</li>
+                <li>«Показать ещё» догружает следующую страницу, пока API возвращает данные.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="tour__row" data-reveal>
+            <figure class="tour__figure">
+              <picture>
+                <source srcset="assets/screen-detail.webp" type="image/webp">
+                <img src="assets/screen-detail.jpg" width="1280" height="720" loading="lazy" alt="Страница тайтла: постер «Клинок, рассекающий демонов», название, рейтинг 4.79, жанры, описание и блок связанных релизов">
+              </picture>
+            </figure>
+            <div class="tour__copy">
+              <p class="tour__label">Страница тайтла</p>
+              <h3>Всё о релизе — без прокрутки в пустоте</h3>
+              <ul class="bullets">
+                <li>Шапка собирает постер, оригинальное название, возрастной знак, страну и год, число серий, студию, автора, режиссёра и рейтинг с голосами.</li>
+                <li>Название печатается посимвольно, жанры подсвечены, а полное описание приходит из <code>GET /release/{id}</code> следом за краткими данными.</li>
+                <li>Ниже — до трёх связанных релизов и кнопка «Смотреть все» с догрузкой полного списка.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="tour__row" data-reveal>
+            <figure class="tour__figure">
+              <picture>
+                <source srcset="assets/screen-profile.webp" type="image/webp">
+                <img src="assets/screen-profile.jpg" width="1280" height="720" loading="lazy" alt="Экран «Профиль Anixart»: кнопки «Смотрю», «В планах», «Просмотрено», «Отложено», «Брошено» и «Выйти из профиля»">
+              </picture>
+            </figure>
+            <div class="tour__copy">
+              <p class="tour__label">Профиль Anixart</p>
+              <h3>Свои списки — под рукой</h3>
+              <ul class="bullets">
+                <li>Логин и пароль вводятся экранной клавиатурой Switch; после входа все запросы к API идут с токеном.</li>
+                <li>Пять списков: «Смотрю», «В планах», «Просмотрено», «Отложено», «Брошено» — та же сетка карточек с догрузкой.</li>
+                <li>Выбор серии в фоне отмечает её просмотренной и добавляет в историю, не задерживая запуск видео.</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Плеер -->
+    <section class="section" id="player" aria-labelledby="player-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">Плеер</p>
+          <h2 id="player-title">mpv + FFmpeg вместо встроенного видеоплеера</h2>
+          <p class="section__lead">Когда серия выбрана, интерфейс закрывается и отдаёт память видео. После просмотра приложение возвращается к меню — на Switch это освобождает GL-контекст и RAM.</p>
+        </header>
+
+        <div class="player">
+          <div class="player__copy" data-reveal>
+            <p>Плеер — отдельное окно SDL2 с OpenGL ES 2. mpv рендерит кадры в тот же контекст через <code>mpv_render_context</code>, а состояние читает событиями — спиннер не замирает, даже если сеть подвисла.</p>
+            <ul class="features">
+              <li>
+                <h3>Буфер на 60 секунд</h3>
+                <p><code>cache-secs=60</code> и 64 МиБ демuxer-буфера: перемотка внутри кэша срабатывает мгновенно.</p>
+              </li>
+              <li>
+                <h3>Переподключение на лету</h3>
+                <p>HTTP-поток переживает обрыв: reconnect идёт с задержкой до 2 секунд, таймаут сети — 10 секунд.</p>
+              </li>
+              <li>
+                <h3>Заголовки хостинга</h3>
+                <p>Referer и User-Agent от resolver’а уходят в mpv вместе со ссылкой, поэтому CDN отдаёт поток.</p>
+              </li>
+              <li>
+                <h3>Программное декодирование</h3>
+                <p><code>hwdec=no</code> и профиль <code>sw-fast</code>: тяжёлые потоки могут подтормаживать, зато совместимость выше.</p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="osd" role="img" aria-label="Иллюстрация экрана плеера: «Клинок, рассекающий демонов», серия 26, 1080p. Круговой индикатор и надпись «Буферизация… 42%», полоса прогресса 12:48 из 24:10, подсказки кнопок A — пауза, B — выход, X — скорость 1.5×, Y — OSD.">
+            <div class="osd__top" aria-hidden="true">
+              <span class="osd__title">Клинок, рассекающий демонов</span>
+              <span class="osd__ep">Серия 26 · 1080p</span>
+            </div>
+            <div class="osd__center" aria-hidden="true">
+              <span class="osd__spinner"></span>
+              <span class="osd__status">Буферизация… 42%</span>
+            </div>
+            <div class="osd__bottom" aria-hidden="true">
+              <div class="osd__bar">
+                <span class="osd__buffer"></span>
+                <span class="osd__played"></span>
+              </div>
+              <div class="osd__times"><span>12:48</span><span>24:10</span></div>
+              <div class="osd__keys">
+                <span><kbd>A</kbd> Пауза</span>
+                <span><kbd>B</kbd> Выход</span>
+                <span><kbd>X</kbd> 1.5×</span>
+                <span><kbd>Y</kbd> OSD</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls" data-reveal>
+          <h3 class="controls__title">Управление геймпадом</h3>
+          <dl class="controls__grid">
+            <div>
+              <dt><kbd>A</kbd></dt>
+              <dd>Пауза; на экране ошибки — повторить</dd>
+            </div>
+            <div>
+              <dt><kbd>B</kbd></dt>
+              <dd>Выход из плеера</dd>
+            </div>
+            <div>
+              <dt><kbd>X</kbd></dt>
+              <dd>Скорость: 1×, 1.25×, 1.5×, 2×</dd>
+            </div>
+            <div>
+              <dt><kbd>Y</kbd></dt>
+              <dd>Показать или скрыть OSD</dd>
+            </div>
+            <div>
+              <dt><kbd>D-pad</kbd> <kbd>←</kbd> <kbd>→</kbd></dt>
+              <dd>Перемотка на 10 секунд; <kbd>↑</kbd> <kbd>↓</kbd> — громкость ±5%</dd>
+            </div>
+            <div>
+              <dt><kbd>L</kbd> <kbd>R</kbd></dt>
+              <dd>Перемотка на 60 секунд</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- Под капотом -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">Под капотом</p>
+          <h2 id="how-title">Как серия добирается до экрана</h2>
+          <p class="section__lead">Четыре звена, и каждое работает в своём фоновом потоке: интерфейс не замирает, пока идёт запрос или разбор ссылки.</p>
+        </header>
+
+        <ol class="pipeline">
+          <li data-reveal style="--d:0ms">
+            <h3>Экран на borealis</h3>
+            <p>Каталог, поиск, тайтл и выбор серии. Логика без UI вынесена в <code>src/common</code>, запросы уходят в <code>brls::async</code> и возвращаются в UI-поток.</p>
+          </li>
+          <li data-reveal style="--d:80ms">
+            <h3>API Anixart</h3>
+            <p>Одиннадцать методов поверх <code>api-s.anixsekai.com</code>: каталог, поиск, тайтл, связанные релизы, озвучки, источники, серии и профиль.</p>
+          </li>
+          <li data-reveal style="--d:160ms">
+            <h3>Resolver</h3>
+            <p>Kodik, OK, Rutube, Sibnet, VK и AniLibria разбираются до прямой ссылки; из HLS-плейлиста выбирается лучшее качество: 1080, 720 или 480.</p>
+          </li>
+          <li data-reveal style="--d:240ms">
+            <h3>mpv + FFmpeg</h3>
+            <p>Готовый поток с нужными заголовками уходит в плеер: окно SDL2, рендер через OpenGL ES 2, программное декодирование.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Установка -->
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">Установка</p>
+          <h2 id="install-title">Один .nro и папка на SD-карте</h2>
+          <p class="section__lead">Приложению нужно окружение Atmosphère с Homebrew Menu. Никаких установщиков: файл, папка и запуск из меню.</p>
+        </header>
+
+        <div class="install-grid">
+          <div class="install-col" data-reveal>
+            <h3>На консоли</h3>
+            <ol class="steps">
+              <li>
+                <h4>Скопируйте папку</h4>
+                <p>Файл <code>anime-player.nro</code> кладётся в <code>sdmc:/switch/anime-player/</code> на SD-карте. <a class="textlink" href="https://github.com/SodaArmoCode/AnixHB/releases/download/v1.0.1/anime-player.nro" download rel="noopener" data-latest-download>Скачать anime-player.nro</a></p>
+              </li>
+              <li>
+                <h4>Запустите Homebrew Menu</h4>
+                <p>Выберите AnixHB в списке приложений — через пару секунд откроется каталог.</p>
+              </li>
+              <li>
+                <h4>Войдите в профиль, если нужно</h4>
+                <p>Логин и пароль Anixart вводятся экранной клавиатурой. Без входа каталог и просмотр тоже работают.</p>
+              </li>
+            </ol>
+            <p class="note">Для запросов к API и видео нужен Wi-Fi. На Switch нет хранилища корневых сертификатов, поэтому проверка HTTPS отключена.</p>
+          </div>
+
+          <div class="install-col" data-reveal style="--d:80ms">
+            <h3>Сборка из исходников</h3>
+            <p>Нужен Docker Desktop с WSL2 и образом <code>devkitpro/devkita64</code>. Скрипт сборки сам поднимает FFmpeg и mpv, а затем собирает приложение.</p>
+            <div class="code">
+              <div class="code__bar">
+                <span>build.sh</span>
+                <button class="copy" type="button" data-copy>Копировать</button>
+              </div>
+<pre><code><span class="c"># первая сборка: FFmpeg, mpv, затем приложение</span>
+./build.sh
+
+<span class="c"># пересобрать только .nro</span>
+./build.sh --app-only
+
+<span class="c"># удалить каталог cmake-build-switch</span>
+./build.sh --clean
+
+<span class="c"># готовый файл</span>
+cmake-build-switch/anime-player.nro</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="files" data-reveal>
+          <h3>Что лежит на SD-карте</h3>
+          <table class="filetable">
+            <caption class="sr-only">Файлы приложения в папке sdmc:/switch/anime-player/</caption>
+            <thead>
+              <tr>
+                <th scope="col">Файл</th>
+                <th scope="col">Что внутри</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>anime-player.nro</code></td>
+                <td>само приложение</td>
+              </tr>
+              <tr>
+                <td><code>session.txt</code></td>
+                <td>id профиля, логин и токен Anixart — три строки</td>
+              </tr>
+              <tr>
+                <td><code>settings.json</code></td>
+                <td><code>language</code> и <code>startup_tab</code></td>
+              </tr>
+              <tr>
+                <td><code>anime-player.log</code></td>
+                <td>лог работы, перезаписывается при каждом запуске</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- База знаний -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">База знаний</p>
+          <h2 id="faq-title">Короткие ответы на частые вопросы</h2>
+          <p class="section__lead">Установка, вход в профиль, управление плеером и что делать, если серия не открывается или видео подтормаживает.</p>
+        </header>
+
+        <div class="faq">
+          <details class="faq__item" data-reveal open>
+            <summary>
+              <span class="faq__q">Что такое AnixHB и сколько он стоит?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>AnixHB — бесплатное приложение для Nintendo Switch, в котором можно смотреть аниме: каталог с поиском, любимые озвучки и встроенный плеер. Это неофициальное homebrew-приложение: оно запускается на консоли с Atmosphère и распространяется по лицензии GPL-3.0.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Как установить AnixHB на Switch?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Понадобится консоль с Atmosphère и Homebrew Menu.</p>
+              <ol>
+                <li>Скачайте файл <code>anime-player.nro</code> со страницы релизов.</li>
+                <li>Скопируйте его на SD-карту в папку <code>sdmc:/switch/anime-player/</code>.</li>
+                <li>Откройте Homebrew Menu и выберите AnixHB в списке приложений.</li>
+              </ol>
+              <p>Чтобы у приложения было больше памяти, открывайте Homebrew Menu, удерживая <kbd>R</kbd> при запуске любой игры.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Нужен ли аккаунт Anixart?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Нет. Каталог, поиск и просмотр работают без входа. Если войти в профиль Anixart — логин и пароль вводятся экранной клавиатурой Switch, — появятся свои списки: «Смотрю», «В планах», «Просмотрено», «Отложено» и «Брошено». Просмотренные серии отмечаются в фоне и попадают в историю.</p>
+              <p>Пароль нигде не сохраняется: в папке приложения на SD-карте остаются только id профиля, логин и токен — файл <code>session.txt</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Нужен ли интернет для просмотра?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Да, Wi-Fi нужен и для каталога с поиском, и для самого видео: приложение получает данные с серверов Anixart, а поток — с видеохостингов.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Как управлять плеером?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>В плеере работают кнопки геймпада:</p>
+              <ul>
+                <li><kbd>A</kbd> — пауза, а на подсказке — пропустить опенинг или эндинг либо запустить следующую серию;</li>
+                <li><kbd>B</kbd> — выйти из плеера;</li>
+                <li><kbd>+</kbd> — выход с подтверждением;</li>
+                <li><kbd>X</kbd> — скорость: 1×, 1.25×, 1.5×, 2×;</li>
+                <li><kbd>Y</kbd> — показать или скрыть панель поверх видео;</li>
+                <li><kbd>L</kbd> / <kbd>R</kbd> — перемотка на 60 секунд;</li>
+                <li><kbd>D-pad</kbd> влево-вправо — перемотка на 10 секунд, вверх-вниз — громкость.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Как пропускаются опенинги и эндинги?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Приложение берёт тайм-коды с Kodik, а если их нет — из AniList и AniSkip. Когда начинается опенинг или эндинг, можно нажать <kbd>A</kbd> и перескочить его. Если после эндинга смотреть почти нечего, приложение вместо пропуска предложит запустить следующую серию.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Серия не запускается или нет нужной озвучки — что делать?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Вернитесь к выбору серии и попробуйте другую озвучку или другой источник. Приложение собирает ссылки с Kodik, OK, Rutube, Sibnet, VK и AniLibria и само выбирает лучшее доступное качество: 1080p, 720p или 480p. Если один источник временно недоступен, обычно помогает выбрать другой.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Почему видео может подтормаживать?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Видео декодируется программно, без аппаратного ускорения, поэтому тяжёлые потоки могут идти рывками. Если картинка тормозит, попробуйте другую озвучку или источник — нагрузка зависит от того, какой поток отдаёт хостинг.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Как обновить AnixHB до новой версии?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Скачайте новый <code>anime-player.nro</code> в разделе <a class="textlink" href="#changelog">«Обновления»</a> и замените старый файл в <code>sdmc:/switch/anime-player/</code>. Настройки и вход в профиль не потеряются: они хранятся в соседних файлах на SD-карте.</p>
+            </div>
+          </details>
+
+          <details class="faq__item" data-reveal>
+            <summary>
+              <span class="faq__q">Это официальный клиент Anixart?</span>
+              <span class="faq__icon" aria-hidden="true"></span>
+            </summary>
+            <div class="faq__a">
+              <p>Нет. AnixHB — неофициальное homebrew-приложение, не связанное с Nintendo, Anixart и правообладателями аниме. Каталог и видео берутся со сторонних сервисов, поэтому при изменении их формата приложение приходится обновлять. Исходный код открыт на <a class="textlink" href="https://github.com/SodaArmoCode/AnixHB" target="_blank" rel="noopener">GitHub</a>.</p>
+            </div>
+          </details>
+        </div>
+
+        <p class="faq__more" data-reveal>Не нашли ответ? <a class="textlink" href="https://github.com/SodaArmoCode/AnixHB/issues" target="_blank" rel="noopener">Напишите в issues на GitHub</a></p>
+      </div>
+    </section>
+
+    <!-- История обновлений -->
+    <section class="section" id="changelog" aria-labelledby="changelog-title">
+      <div class="container">
+        <header class="section__head" data-reveal>
+          <p class="kicker">История обновлений</p>
+          <h2 id="changelog-title">Что меняется от версии к версии</h2>
+          <p class="section__lead">Выберите версию, чтобы прочитать, что в ней появилось и исправилось.</p>
+        </header>
+
+        <div class="changelog" data-changelog data-repo="SodaArmoCode/AnixHB" data-reveal>
+          <div class="changelog__rail" data-changelog-list role="tablist" aria-label="Версии AnixHB"></div>
+          <div class="release" id="release-panel" data-changelog-panel role="tabpanel" tabindex="0" aria-live="polite">
+            <p class="changelog__state" role="status">Загружаем релизы…</p>
+          </div>
+        </div>
+        <noscript>
+          <p class="note">История обновлений доступна <a class="textlink" href="https://github.com/SodaArmoCode/AnixHB/releases">на GitHub</a></p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__top">
+        <div class="site-footer__brand">
+          <img src="assets/logo.png" alt="" width="64" height="38" loading="lazy">
+          <div>
+            <p class="site-footer__name">AnixHB</p>
+            <p><span data-latest-version="plain">1.0.1</span> · by Sodacode · GPL-3.0</p>
+          </div>
+        </div>
+        <ul class="chips" aria-label="Технологии">
+          <li>borealis</li>
+          <li>mpv</li>
+          <li>FFmpeg</li>
+          <li>libcurl</li>
+          <li>SDL2</li>
+          <li>OpenGL ES</li>
+          <li>CMake</li>
+          <li>devkitA64</li>
+        </ul>
+      </div>
+      <p class="site-footer__legal">AnixHB — неофициальное homebrew-приложение, не связанное с Nintendo, Anixart и правообладателями аниме. Каталог, описания и видео берутся со сторонних API и хостингов: при изменении их формата приложение придётся обновлять. Видео декодируется программно, поэтому тяжёлые потоки могут подтормаживать.</p>
+    </div>
+  </footer>
+
+  <canvas class="aurora" data-aurora aria-hidden="true"></canvas>
+  <canvas class="snow" data-snow aria-hidden="true"></canvas>
+  <script src="aurora.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
