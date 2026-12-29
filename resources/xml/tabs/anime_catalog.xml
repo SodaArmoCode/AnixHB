@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scroll_view id="scroll">
+    <box id="list_box" orientation="vertical" />
+    <label id="status_label" text="Загрузка..." visibility="gone" />
+    <activity_indicator id="spinner" />
+</scroll_view>

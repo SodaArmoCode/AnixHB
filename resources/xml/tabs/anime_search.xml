@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scroll_view id="scroll">
+    <text_field id="search_box" hint="Поиск аниме..." />
+    <box id="list_box" orientation="vertical" />
+    <label id="status_label" text="" visibility="gone" />
+    <activity_indicator id="spinner" />
+</scroll_view>

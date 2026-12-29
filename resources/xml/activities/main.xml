@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tab_frame id="tabsFrame">
+    <tab title="Каталог" class="AnimeCatalogTab" />
+    <tab title="Поиск" class="AnimeSearchTab" />
+    <tab title="Настройки" class="SettingsTab" />
+</tab_frame>

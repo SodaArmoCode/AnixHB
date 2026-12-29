@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scroll_view id="scroll">
+    <box id="header_box" orientation="horizontal">
+        <image_view id="poster" preferred_width="200" preferred_height="280" />
+        <box orientation="vertical">
+            <label id="title" text="Название" font_size="32" />
+            <label id="original_title" text="" font_size="20" visibility="gone" />
+            <label id="year" text="" font_size="18" />
+            <label id="description" text="" text_wrap="true" font_size="18" />
+        </box>
+    </box>
+    <label id="episodes_label" text="Серии:" font_size="24" />
+    <box id="episodes_box" orientation="vertical" />
+</scroll_view>

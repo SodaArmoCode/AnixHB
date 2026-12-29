@@ -1,0 +1,20 @@
+# Build output
+cmake-build-switch/
+build/
+*.nro
+*.elf
+*.nacp
+
+# Local logs and runtime data
+*.log
+anime-player.log
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Freebuff chat attachments and helper files
+.cloud-attachments/
+.freebuff/
